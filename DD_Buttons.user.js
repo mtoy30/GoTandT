@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DD_Buttons
 // @namespace    https://github.com/mtoy30/GoTandT
-// @version      5.1.10
+// @version      5.1.11
 // @updateURL    https://raw.githubusercontent.com/mtoy30/GoTandT/main/DD_Buttons.user.js
 // @downloadURL  https://raw.githubusercontent.com/mtoy30/GoTandT/main/DD_Buttons.user.js
 // @description  Dynamics buttons: DD_Buttons_Lead members get admin tools; other users get regular tools.
@@ -1878,7 +1878,7 @@ function getTransportPreviewAmount() {
             );
         });
 
-        function buildPartsString(productInputs, quantities, miles, loadFeeQuantity, separator = ", ") {
+        function buildPartsString(productInputs, quantities, miles, loadFeeQuantity, separator = ", ", assistanceFeeLabel = DD_ASSISTANCE_FEE_LABEL) {
             if (productInputs["One Way Surcharge"] && quantities["One Way Surcharge"] !== undefined) {
                 productInputs["One Way Surcharge"].value = quantities["One Way Surcharge"];
             }
@@ -1891,6 +1891,7 @@ function getTransportPreviewAmount() {
                     let normalizedLabel =
                         label === "Miscellaneous Dead Miles" ? "Dead Miles" :
                         label === "No Show" ? "No Show/Late Cancel" :
+                        label === DD_ASSISTANCE_FEE_LABEL ? assistanceFeeLabel :
                         label;
 
                     if (["Transport Ambulatory", "Transport Wheelchair", "Transport Stretcher, ALS & BLS"].includes(label)) {
@@ -2404,8 +2405,44 @@ function getTransportPreviewAmount() {
             closeMarginCalcAfterRateAutomation();
         }
 
+        function chooseAssistanceFeeLabel(onChoose) {
+            const feeValue = getHigherRateInputValue(DD_ASSISTANCE_FEE_LABEL);
+            if (!feeValue) {
+                onChoose(DD_ASSISTANCE_FEE_LABEL);
+                return;
+            }
+
+            const dialog = document.createElement("dialog");
+            dialog.setAttribute("aria-labelledby", "ddAssistanceFeeTitle");
+            dialog.style.cssText = "width:420px;max-width:calc(100vw - 40px);margin:auto;box-sizing:border-box;background:#fff;color:#000;border:0;border-radius:12px;box-shadow:0 15px 40px rgba(0,0,0,0.35);padding:22px;font-family:Arial,sans-serif;";
+
+            const title = document.createElement("h2");
+            title.id = "ddAssistanceFeeTitle";
+            title.textContent = "Which fee should appear in the note?";
+            title.style.cssText = "font-size:18px;font-weight:bold;margin:0 0 12px;";
+
+            const actions = document.createElement("div");
+            actions.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;";
+            for (const label of ["Assistance Fee", "Add Personnel Fee"]) {
+                const option = createModernButton(label, "#93c5fd", "#bfdbfe", () => {
+                    dialog.close();
+                    onChoose(label);
+                });
+                option.type = "button";
+                actions.append(option);
+            }
+
+            const cancel = createModernButton("Cancel", "#e5e7eb", "#f3f4f6", () => dialog.close());
+            cancel.type = "button";
+            actions.append(cancel);
+            dialog.append(title, actions);
+            dialog.addEventListener("close", () => dialog.remove(), { once: true });
+            document.body.appendChild(dialog);
+            dialog.showModal();
+        }
+
         const requestRatesButton = createModernButton("Request Rates", "#22c55e", "#4ade80");
-        requestRatesButton.onclick = () => {
+        requestRatesButton.onclick = () => chooseAssistanceFeeLabel(assistanceFeeLabel => {
             requestRatesButton.disabled = true;
             const referralKey = getRateRequestReferralKey();
             let miles = 0;
@@ -2426,7 +2463,7 @@ function getTransportPreviewAmount() {
                 }
             });
 
-            const finalParts = buildPartsString(productInputs, {}, miles, loadFeeQuantity);
+            const finalParts = buildPartsString(productInputs, {}, miles, loadFeeQuantity, ", ", assistanceFeeLabel);
             const finalText = "Request rates:\n" + finalParts
                 .replace(/,\s*/g, "\n")
                 .replace(/\/mile/g, " per mile")
@@ -2434,10 +2471,10 @@ function getTransportPreviewAmount() {
 
             calculateMargin();
             applyAndConfirmCalculatorRates(finalText, referralKey);
-        };
+        });
 
         const applyRatesButton = createModernButton("Apply & Staff", "#a855f7", "#c084fc");
-        applyRatesButton.onclick = () => {
+        applyRatesButton.onclick = () => chooseAssistanceFeeLabel(assistanceFeeLabel => {
             const referralKey = getRateRequestReferralKey();
             let miles = 0;
             let loadFeeQuantity = 0;
@@ -2457,12 +2494,12 @@ function getTransportPreviewAmount() {
                 }
             });
 
-            const rateLines = buildPartsString(productInputs, {}, miles, loadFeeQuantity, "\n");
+            const rateLines = buildPartsString(productInputs, {}, miles, loadFeeQuantity, "\n", assistanceFeeLabel);
             const finalText = formatStaffingRateNote(rateLines);
 
             applyRatesButton.disabled = true;
             applyAndConfirmCalculatorRates(finalText, referralKey, "staff");
-        };
+        });
 
         const homelinkButton = createModernButton("Request Homelink Rates", "#a855f7", "#c084fc");
         homelinkButton.onclick = () => {
@@ -2572,7 +2609,7 @@ function getTransportPreviewAmount() {
         };
 
         const boomerangButton = createModernButton("Boomerang Request & Staff", "#f97316", "#fb923c");
-        boomerangButton.onclick = () => {
+        boomerangButton.onclick = () => chooseAssistanceFeeLabel(assistanceFeeLabel => {
             if (boomerangButton.disabled) return;
             const referralKey = getRateRequestReferralKey();
             const titleHeader = document.querySelector('[id^="formHeaderTitle"]');
@@ -2603,7 +2640,7 @@ function getTransportPreviewAmount() {
             let flatRateValue = null;
             let waitTimeText = "";
             let noShowText = "";
-            const partsString = buildPartsString(productInputs, quantities, miles, loadFeeQuantity);
+            const partsString = buildPartsString(productInputs, quantities, miles, loadFeeQuantity, ", ", assistanceFeeLabel);
 
             Object.entries(productInputs).forEach(([label, input]) => {
                 let value = input.value.trim();
@@ -2708,7 +2745,7 @@ function getTransportPreviewAmount() {
                 confirmRequestRates(boomerangText, referralKey);
             });
             closeMarginCalcAfterRateAutomation();
-        };
+        });
 
         const calculateMargin = () => {
             const rateType = document.querySelector('input[name="rateType"]:checked').value;
