@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         sptab
 // @namespace    https://github.com/mtoy30/GoTandT
-// @version      0.4.2
+// @version      0.4.4
 // @updateURL    https://raw.githubusercontent.com/mtoy30/GoTandT/main/sptab.user.js
 // @downloadURL  https://raw.githubusercontent.com/mtoy30/GoTandT/main/sptab.user.js
-// @description  Hides specific Power Apps controls, repositions NoteText & Button4, and conditionally adds a "Portal Submission" button that sets the note and clicks Button4 to save.
+// @description  Adjusts the Power Apps layout and adds a Portal Submission button that sets Contact Status to Sent email, adds a note, and saves.
 // @author       Michael Toy
 // @match        https://apps.powerapps.com/*
 // @match        https://*.powerapps.com/*
@@ -130,6 +130,9 @@
 
   // ---------- Label detection ----------
   const TARGET_LABEL = 'BOOMERANG TRANSPORT LLC (NC)';
+  const PORTAL_STATUS = 'sent email';
+
+  const normalizeText = (text) => (text || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
   function labelMatches() {
     const nodes = document.querySelectorAll('.appmagic-label-text,[data-control-part="text"].appmagic-label-text');
@@ -147,8 +150,7 @@
 
   function setNoteText(val) {
     const ta = getNoteTextarea();
-    if (!ta) return false;
-    if (ta.hasAttribute('readonly')) return false; // respect view mode
+    if (!ta || ta.readOnly || ta.disabled) return false;
     ta.value = val;
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     ta.dispatchEvent(new Event('change', { bubbles: true }));
@@ -165,7 +167,64 @@
     return btn || null;
   }
 
-  // ---------- Portal button injection (writes note, then clicks Button4) ----------
+  function getContactStatusButton() {
+    return document.querySelector('[data-control-name="Contact Status_DataCard1"] [role="button"][aria-haspopup="dialog"]')
+      || document.querySelector('[role="button"][title="Contact Status"]');
+  }
+
+  function hasPortalStatus(button) {
+    return !!button && [button.textContent, button.getAttribute('aria-label')].some(text =>
+      normalizeText(text).replace(/^selected:\s*/, '') === PORTAL_STATUS
+    );
+  }
+
+  async function selectPortalStatus() {
+    const button = getContactStatusButton();
+    if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return false;
+    if (hasPortalStatus(button)) return true;
+
+    if (button.getAttribute('aria-expanded') !== 'true') {
+      const chevron = button.querySelector('.combobox-view-chevron');
+      (chevron || button).click();
+    }
+    const option = await until(() => {
+      const options = document.querySelectorAll('[role="dialog"] [role="option"]');
+      const matches = Array.from(options).filter(option =>
+        option.getClientRects().length &&
+        option.getAttribute('aria-disabled') !== 'true' &&
+        normalizeText(option.textContent) === PORTAL_STATUS
+      );
+      return matches.length === 1 ? matches[0] : null;
+    }, { tries: 20, delay: 100 });
+    if (!option) return false;
+
+    option.click();
+    return !!await until(() => hasPortalStatus(getContactStatusButton()), { tries: 20, delay: 100 });
+  }
+
+  async function submitPortalNote(portalBtn) {
+    const textarea = getNoteTextarea();
+    if (!textarea || textarea.readOnly || textarea.disabled) return 'Note Not Editable';
+    if (!getButton4Clickable()) return 'Save Unavailable';
+    if (!await selectPortalStatus()) return 'Could Not Set Status';
+
+    const note = 'Submitted on portal';
+    if (!portalBtn.isConnected || !labelMatches() || !setNoteText(note)) return 'Note Not Editable';
+
+    // Allow Power Apps to pick up the note before invoking its save action.
+    await sleep(50);
+    const saveButton = getButton4Clickable();
+    if (!portalBtn.isConnected || !labelMatches() ||
+        !hasPortalStatus(getContactStatusButton()) || getNoteTextarea()?.value !== note ||
+        !saveButton || saveButton.disabled || saveButton.getAttribute('aria-disabled') === 'true') {
+      return 'Could Not Save';
+    }
+
+    saveButton.click();
+    return 'Save Requested';
+  }
+
+  // ---------- Portal button injection ----------
   function ensurePortalButton() {
     const btn4Clickable = getButton4Clickable();
     const shouldShow = !!btn4Clickable && labelMatches();
@@ -188,21 +247,16 @@
       portalBtn.textContent = 'Portal Submission';
 
       portalBtn.addEventListener('click', async () => {
-        const wrote = setNoteText('Submitted on portal');
-
-        // Give the framework a moment to bind changes before clicking save
-        if (wrote && btn4Clickable) {
-          // Some apps need a tiny delay to ensure model updates
-          await sleep(50);
-          btn4Clickable.click();
-        }
-
-        // brief visual feedback
         portalBtn.disabled = true;
-        const original = portalBtn.textContent;
-        portalBtn.textContent = wrote ? 'Saved ✓' : 'Not Editable';
+        portalBtn.textContent = 'Updating…';
+        try {
+          portalBtn.textContent = await submitPortalNote(portalBtn);
+        } catch (error) {
+          console.error('Portal Submission failed:', error);
+          portalBtn.textContent = 'Could Not Save';
+        }
         setTimeout(() => {
-          portalBtn.textContent = original;
+          portalBtn.textContent = 'Portal Submission';
           portalBtn.disabled = false;
         }, 1200);
       });
