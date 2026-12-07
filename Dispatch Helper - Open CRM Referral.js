@@ -2,8 +2,8 @@
 // @name         Dispatch Helper - Open CRM Referral
 // @namespace    gotandt-dispatch-helper
 // @version      1.3.0
-// @updateURL    https://raw.githubusercontent.com/mtoy30/GoTandT/main/Dispatch Helper - Open CRM Referral.user.js
-// @downloadURL  https://raw.githubusercontent.com/mtoy30/GoTandT/main/Dispatch Helper - Open CRM Referralr.js
+// @updateURL    https://raw.githubusercontent.com/mtoy30/GoTandT/main/Dispatch Helper - Open CRM Referral.js
+// @downloadURL  https://raw.githubusercontent.com/mtoy30/GoTandT/main/Dispatch Helper - Open CRM Referral.js
 // @description  Opens the referral, commits the Stop 1 pickup time, and logs the availability email on the matching GOat provider.
 // @match        https://gotandt.crm.dynamics.com/main.aspx*
 // @match        https://runtime-app.powerplatform.com/publishedapp/*
