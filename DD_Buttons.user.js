@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DD_Buttons
 // @namespace    https://github.com/mtoy30/GoTandT
-// @version      5.1.11
+// @version      5.1.12
 // @updateURL    https://raw.githubusercontent.com/mtoy30/GoTandT/main/DD_Buttons.user.js
 // @downloadURL  https://raw.githubusercontent.com/mtoy30/GoTandT/main/DD_Buttons.user.js
 // @description  Dynamics buttons: DD_Buttons_Lead members get admin tools; other users get regular tools.
@@ -8206,6 +8206,7 @@ if (transportPreview) {
 
 
 // Submit Provider No Show to LMS API
+let providerLoadFeeSummary = "";
 const submitLmsNoShowButton = createModernButton("Submit to LMS", "#22c55e", "#4ade80");
 submitLmsNoShowButton.style.float = "right";
 submitLmsNoShowButton.style.marginLeft = "15px";
@@ -8263,6 +8264,11 @@ submitLmsNoShowButton.onclick = async () => {
         return;
     }
 
+    const providerRates = [
+        buildProviderRatesForLms(rateType, providerRate, waitTime, noShowValue),
+        providerLoadFeeSummary
+    ].filter(Boolean).join(", ");
+
     const modalAnswers = await showLmsNoShowModal();
     if (!modalAnswers) return;
 
@@ -8273,8 +8279,6 @@ submitLmsNoShowButton.onclick = async () => {
     const uberOption = modalAnswers.uberOption;
     const uberCost = modalAnswers.uberCost || "";
     const userComments = modalAnswers.comments || "";
-
-    const providerRates = buildProviderRatesForLms(rateType, providerRate, waitTime, noShowValue);
 
     const payload = {
         referral,
@@ -8763,6 +8767,7 @@ if (["Transport Ambulatory", "Transport Wheelchair", "Transport Stretcher, ALS &
 }
 
     const calculateMargin = () => {
+        providerLoadFeeSummary = "";
         const rateType = document.querySelector('input[name="rateType"]:checked').value;
         const inputValue = parseFloat(input.value) || 0;
         const waitTimeValue = parseFloat(waitTimeInput.value) || 0;
@@ -9027,14 +9032,15 @@ const milesLine =
     ? `<span>Miles: ${quantity}</span>`
     : "";
 
-const loadFeeLine =
+const loadFeeSummary =
   (rateType === "mile" && loadFeeQty > 0)
-    ? `<span>Load Fee: $${providerLoadFee.toFixed(2)} x ${loadFeeQty} = $${(providerLoadFee * loadFeeQty).toFixed(2)}</span>`
+    ? `Load Fee: $${providerLoadFee.toFixed(2)} x ${loadFeeQty} = $${(providerLoadFee * loadFeeQty).toFixed(2)}`
     : "";
+providerLoadFeeSummary = providerLoadFeeInput.value.trim() ? loadFeeSummary : "";
 
         result.innerHTML = [
             milesLine,
-            loadFeeLine,
+            loadFeeSummary ? `<span>${loadFeeSummary}</span>` : "",
             `<span>Total Paid: $${paidAmount.toFixed(2)}</span>`,
             `<span>Total Billed: $${totalBilled.toFixed(2)}</span>`,
             `<span style="color:${marginColor};font-weight:bold;">Margin: ${margin.toFixed(2)}%</span>${approvalNote}`
